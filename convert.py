@@ -1,4 +1,4 @@
-import openpyxl, warnings, json, datetime, sys
+import openpyxl, warnings, json, datetime, sys, os
 warnings.filterwarnings("ignore")
 SRC = sys.argv[1] if len(sys.argv) > 1 else r"C:\Users\WKY\Downloads\主動式ETF總表1151027.xlsm"
 wb = openpyxl.load_workbook(SRC, data_only=True)
@@ -45,7 +45,7 @@ for ri in range(3, ws.max_row + 1):
 
 # 整欄皆空(例如2025YTD、尾端兩個日期欄)的不輸出
 cols = [c for c in cols if c["i"] != 4 and any(e.get(c["i"]) is not None for e in etfs + bench)]
-out = {"asof": SRC, "columns": cols, "etfs": etfs, "bench": bench}
+out = {"asof": os.path.basename(SRC), "columns": cols, "etfs": etfs, "bench": bench}
 open("data.js", "w", encoding="utf-8").write("window.DATA=" + json.dumps(out, ensure_ascii=False) + ";")
 print(len(cols), "cols", len(etfs), "etfs", len(bench), "bench")
 print("dropped empty cols; kept idx:", [c["i"] for c in cols][-3:])

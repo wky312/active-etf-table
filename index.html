@@ -82,6 +82,7 @@ GROUPS.forEach(([n, ids]) => ids.forEach(i => groupOf[i] = n));
 const state = { sort: null, dir: -1, q: "", cat: "全部", hidden: new Set(["月報酬"]) };
 
 const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
 const fmt = (i, v) => {
   if (v == null) return "–";
   if (typeof v === "string") return v;
@@ -130,17 +131,17 @@ function render() {
   vc.forEach(c => {
     const stick = c.i === NAME ? " stick l" : (BASIC.includes(c.i) ? " l" : "");
     const arrow = state.sort === c.i ? `<span class="ar">${state.dir > 0 ? "▲" : "▼"}</span>` : "";
-    h += `<th class="${stick}" data-i="${c.i}">${c.label}${arrow}</th>`;
+    h += `<th class="${stick}" data-i="${c.i}">${esc(c.label)}${arrow}</th>`;
   });
   const body = rows();
   const mk = (r, bench) => {
     let s = `<tr class="${bench ? "bench" : ""}">`;
     vc.forEach(c => {
       const v = r[c.i];
-      if (c.i === NAME) s += `<td class="name stick l">${v ?? ""}</td>`;
-      else if (BASIC.includes(c.i)) s += `<td class="l">${v ?? ""}</td>`;
+      if (c.i === NAME) s += `<td class="name stick l">${esc(v)}</td>`;
+      else if (BASIC.includes(c.i)) s += `<td class="l">${esc(v)}</td>`;
       else if (bench && c.i < 38) s += `<td></td>`;
-      else s += `<td class="${cls(c.i, v)}">${fmt(c.i, v)}</td>`;
+      else s += `<td class="${cls(c.i, v)}">${esc(fmt(c.i, v))}</td>`;
     });
     return s + "</tr>";
   };
@@ -163,7 +164,7 @@ $("#t").addEventListener("click", e => {
 $("#q").addEventListener("input", e => { state.q = e.target.value; render(); });
 
 const cats = ["全部", ...new Set(D.etfs.map(e => e[2]).filter(Boolean))];
-$("#cats").innerHTML = cats.map(c => `<button class="chip ${c === state.cat ? "on" : ""}" data-c="${c}">${c}</button>`).join(" ");
+$("#cats").innerHTML = cats.map(c => `<button class="chip ${c === state.cat ? "on" : ""}" data-c="${esc(c)}">${esc(c)}</button>`).join(" ");
 $("#cats").addEventListener("click", e => {
   const b = e.target.closest("[data-c]"); if (!b) return;
   state.cat = b.dataset.c;
@@ -171,7 +172,7 @@ $("#cats").addEventListener("click", e => {
   render();
 });
 const gnames = GROUPS.map(g => g[0]).filter(n => n !== "基本");
-$("#groups").innerHTML = gnames.map(n => `<button class="chip ${state.hidden.has(n) ? "" : "on"}" data-g="${n}">${n}</button>`).join(" ");
+$("#groups").innerHTML = gnames.map(n => `<button class="chip ${state.hidden.has(n) ? "" : "on"}" data-g="${esc(n)}">${esc(n)}</button>`).join(" ");
 $("#groups").addEventListener("click", e => {
   const b = e.target.closest("[data-g]"); if (!b) return;
   const n = b.dataset.g;
