@@ -1,0 +1,49 @@
+# HANDOFF（換機接續用）
+
+最後更新：2026-10-28
+
+## 目標
+1. 把 Excel「主動式ETF」sheet 做成網頁（**已完成本機預覽版**）。
+2. 上架 Vercel，**公開網站**（repo 為 private）。
+3. 改成每日自動更新，歷史資料存在**現有 twActiveETFs Supabase**（project ref `oiquoamqiqxwnuefmxpo`，2026-10-27 用量 169 MB，holding 46 MB / price 14 MB）。
+
+## 目前進度
+- `convert.py`：讀 xlsm 的「主動式ETF」sheet → `data.js`（`window.DATA`）。第 3–5 列是三個基準指數（加權／台灣50／高股息報酬指數），第 6 列起是 42 檔 ETF。股債別／大類別的合併儲存格已往下填滿。
+- `index.html`：表格、排序、搜尋、股債別篩選、9 個欄位群組開關（「月報酬」預設收起）、基金名稱欄凍結、漲紅跌綠（台灣慣例）、深色模式。
+- 欄位索引沿用 Excel 欄序（0 起算）：0 基金全名、1 簡稱、2 股債別、3 大類別、5 基金名稱、6 掛牌日、7–16 申贖/規模、17–24 集保/受益人數、25–30 價格/折溢價/成交量、31–37 配息、38–43 區間報酬、44–62 月報酬、63–68 持股結構、69–71 週轉率。4（子類別）已刪除。
+- 已知：Excel 欄 35 的標題寫死「本月(6月)」，網頁照抄未改。
+
+## 已驗證的資料源（2026-10-27 實測）
+
+**TWSE MIS ETF 彙總檔** `https://mis.twse.com.tw/stock/data/all_etf.txt`（Referer `https://mis.twse.com.tw/stock/etf.jsp`）
+- 42/42 檔都有，含債券型（D 結尾）。結構：`{"a1":[{"refURL":..., "msgArray":[{...}]}]}`，每家投信一組。
+- 欄位：`a`代號 `b`名稱 `c`發行單位數(單位，÷1000=張) `d`與前日差異數 `e`預估淨值 `f`成交價 `g`折溢價% `h`前日淨值 `i`日期 `j`時間。型別混雜（字串／數字／帶逗號），要正規化。
+- `h` 與 Excel 淨值一致；`c` 有 36 檔與 Excel（10/22）發行單位數相同，6 檔不同（00983A、00409A、00412A、00983D、00986D、00981D）疑為近日申贖，**未逐筆驗證**。
+- **只有即時快照、無歷史** → 必須每天存快照才算得出週／MTD／YTD 申贖。
+
+**TDCC 集保** `https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5`（CSV，utf-8-sig）
+- 欄位：資料日期、證券代號、持股分級、人數、股數、占集保庫存數比例%。分級 15 = 1000 張以上佔比、17 = 合計（人數即受益人數）。
+- 00980A 實測 71,314 人、17.63%，與 Excel 完全一致。每週只回最新一週 → 要每週存。
+
+**單家投信 API（備援，不需要）**：野村／群益／摩根／復華有單位數+淨值，統一有淨資產，兆豐／富邦／台新在 HTML；第一金／國泰接口只回持股。參考 `C:\Users\WKY\CLAUDE\twActiveETFs\scripts\issuers\sources.py`。
+
+**其他可用**：TWSE `MI_INDEX`、TPEX `dailyQuotes`（收盤價／成交量，見 `tw-market-data` skill）。TLS 眉角：先 verify，遇 SSLError 才對**唯讀公開端點**退 verify=False。
+
+## 換週規則（台北時間）
+- 週一 18:00 前：顯示**上一週**（例：10/19~10/23）。
+- 週一 18:00 起：顯示**本週累計**（例：10/26~10/30，只有已發生的天數）。
+- 週末：顯示剛結束的那一週，直到下週一 18:00。
+- MTD／YTD／受益人數的日期標題用同一套規則自動產生（Excel 現在是手動改）。
+
+## 待辦（依序）
+1. **收盤後驗證** all_etf.txt：18:00 後 `c`/`h` 是否為當日最終值、檔案是否仍有資料；並重對那 6 檔單位數差異。
+2. 部署 Vercel 靜態版（先讓使用者看過 localhost；手動 `vercel --prod`；部署後 `gh repo edit --homepage <url>`）。
+3. Supabase 新增表（RLS：anon 只讀）：`etf_daily(ticker,date,units,nav,close,premium,volume,src)`、`etf_holders_weekly(ticker,date,holders,big_holder_pct)`、`etf_meta`。套 migration 需 `DATABASE_URL`（session pooler，不在 `.env.local`），或改用 Supabase MCP `apply_migration`。
+4. `scripts/fetch_mis.py`、`fetch_tdcc.py`＋收盤價／成交量腳本；GitHub Actions 平日 ~18:30（準時用 cron-job.org dispatch，見 `reliable-cron` skill）、TDCC 每週六。
+5. 用 Excel 10/22 數值當種子（發行單位數、YTD/MTD 起點）。
+6. 前端改讀 Supabase（anon key）＋實作換週規則。持股結構可用 twActiveETFs 的 `holding` 表，但只涵蓋 20 檔股票型，且 `prate` 加總 83–98%（現金部位）。
+7. 未探測：週轉率公式（對照 Excel）、配息（除息日／金額／年化）與三個報酬指數的自動來源。
+
+## 慣例提醒
+- 漲紅跌綠；對話用中文；Vercel 手動部署；新專案放 `C:\Users\WKY\CLAUDE\`。
+- 這台電腦的 Python 在 `C:\Users\WKY\AppData\Local\Programs\Python\Python313`，Excel 原檔在 `C:\Users\WKY\Downloads\主動式ETF總表1151027.xlsm`（不在 repo，換機要自己帶）。

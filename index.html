@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>主動式ETF總表</title>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#fff;--ink:#1c2230;--muted:#6b7385;--line:#e3e6ec;--head:#eef1f6;
+  --up:#d93025;--down:#0f9d58;--accent:#2f5bd8;--bench:#fff8e6;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#12151c;--panel:#1a1e28;--ink:#e6e9f0;--muted:#8d95a8;--line:#2a3040;--head:#222836;--up:#ff6b5e;--down:#3fd08a;--accent:#7b9cff;--bench:#2a2618}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+header{padding:16px 16px 8px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}
+h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:12px}
+.bar{padding:0 16px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=search]{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-width:200px}
+.chip{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer;font-size:13px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.sep{width:1px;height:20px;background:var(--line)}
+.wrap{margin:0 16px 24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:calc(100vh - 130px)}
+table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right}
+thead th{position:sticky;background:var(--head);z-index:2;font-weight:600;font-size:12px;white-space:normal;min-width:72px;vertical-align:bottom}
+thead tr.g th{top:0;text-align:center;color:var(--muted);border-left:1px solid var(--line);font-size:12px}
+thead tr.h th{top:var(--gh,28px);cursor:pointer;user-select:none}
+thead tr.h th:hover{color:var(--accent)}
+th .ar{color:var(--accent);margin-left:2px}
+td.l,th.l{text-align:left}
+.stick{position:sticky;left:0;z-index:1;background:var(--panel);border-right:1px solid var(--line)}
+thead th.stick{z-index:3;background:var(--head)}
+tr.bench td{background:var(--bench)}
+tr.bench td.stick{background:var(--bench)}
+tbody tr:hover td{background:var(--head)}
+td.name{min-width:190px;font-weight:600}
+.up{color:var(--up)}.down{color:var(--down)}
+.gs{border-left:1px solid var(--line)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>主動式ETF總表</h1>
+  <span class="sub" id="sub"></span>
+</header>
+<div class="bar">
+  <input type="search" id="q" placeholder="搜尋代號／名稱／類別">
+  <span class="sep"></span>
+  <span id="cats"></span>
+  <span class="sep"></span>
+  <span id="groups"></span>
+</div>
+<div class="wrap"><table id="t"></table></div>
+<script src="data.js"></script>
+<script>
+const D = window.DATA;
+const BASIC = [5,6,2,3,1,0];  // 基金名稱放最前面(凍結欄)
+const COLS = [...BASIC.map(i => D.columns.find(c => c.i === i)), ...D.columns.filter(c => !BASIC.includes(c.i))];
+const NAME = 5;                       // 基金名稱欄(固定凍結)
+const FRAC = new Set([27, 28, 34, 35]); // 以小數儲存的百分比(0.004 => 0.40%)
+const SIGNED = new Set([7,8,9,10,11,12,13,14,15,19,20,21,27,28,...Array.from({length:25},(_,i)=>38+i)]);
+const INT = new Set([7,9,11,14,18,19,20,21,22,29]);
+const RAW = new Set([69, 32, 63]);     // 年月、除息月、檔數：原樣顯示
+const D1 = new Set([30,16]);
+const GROUPS = [
+  ["基本", BASIC],
+  ["申贖／規模", [7,8,9,10,11,12,13,14,15,16]],
+  ["集保／受益人數", [17,18,19,20,21,22,23,24]],
+  ["價格／折溢價／成交量", [25,26,27,28,29,30]],
+  ["配息", [31,32,33,34,35,36,37]],
+  ["區間報酬", [38,39,40,41,42,43]],
+  ["月報酬", Array.from({length:19},(_,i)=>44+i)],
+  ["持股結構", [63,64,65,66,67,68]],
+  ["週轉率", [69,70,71]],
+];
+const groupOf = {};
+GROUPS.forEach(([n, ids]) => ids.forEach(i => groupOf[i] = n));
+const state = { sort: null, dir: -1, q: "", cat: "全部", hidden: new Set(["月報酬"]) };
+
+const $ = s => document.querySelector(s);
+const fmt = (i, v) => {
+  if (v == null) return "–";
+  if (typeof v === "string") return v;
+  if (FRAC.has(i)) return (v * 100).toFixed(2) + "%";
+  if (RAW.has(i)) return String(v);
+  if (INT.has(i)) return Math.round(v).toLocaleString();
+  if (D1.has(i)) return v.toLocaleString(undefined, {maximumFractionDigits: 1});
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString();
+  return v.toFixed(2);
+};
+const cls = (i, v) => (SIGNED.has(i) && typeof v === "number" && v !== 0) ? (v > 0 ? "up" : "down") : "";
+const g = (r, i) => r[i];
+
+function visibleCols() {
+  return COLS.filter(c => c.i === NAME || !state.hidden.has(groupOf[c.i]));
+}
+function rows() {
+  const q = state.q.trim().toLowerCase();
+  let r = D.etfs.filter(e =>
+    (state.cat === "全部" || e[2] === state.cat) &&
+    (!q || [0,1,2,3,5].some(i => (e[i] || "").toLowerCase().includes(q))));
+  if (state.sort != null) {
+    const s = state.sort;
+    r = r.slice().sort((a, b) => {
+      const x = a[s], y = b[s];
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "zh-Hant")) * state.dir;
+    });
+  }
+  return r;
+}
+function render() {
+  const vc = visibleCols();
+  // 群組列
+  let gh = "", prev = null, span = 0, first = true;
+  const flush = () => { if (prev != null) gh += `<th colspan="${span}">${prev}</th>`; };
+  vc.forEach(c => {
+    const n = groupOf[c.i] || "";
+    if (n !== prev) { flush(); prev = n; span = 0; }
+    span++;
+  });
+  flush();
+  let h = "";
+  vc.forEach(c => {
+    const stick = c.i === NAME ? " stick l" : (BASIC.includes(c.i) ? " l" : "");
+    const arrow = state.sort === c.i ? `<span class="ar">${state.dir > 0 ? "▲" : "▼"}</span>` : "";
+    h += `<th class="${stick}" data-i="${c.i}">${c.label}${arrow}</th>`;
+  });
+  const body = rows();
+  const mk = (r, bench) => {
+    let s = `<tr class="${bench ? "bench" : ""}">`;
+    vc.forEach(c => {
+      const v = r[c.i];
+      if (c.i === NAME) s += `<td class="name stick l">${v ?? ""}</td>`;
+      else if (BASIC.includes(c.i)) s += `<td class="l">${v ?? ""}</td>`;
+      else if (bench && c.i < 38) s += `<td></td>`;
+      else s += `<td class="${cls(c.i, v)}">${fmt(c.i, v)}</td>`;
+    });
+    return s + "</tr>";
+  };
+  $("#t").innerHTML =
+    `<thead><tr class="g">${gh}</tr><tr class="h">${h}</tr></thead><tbody>` +
+    D.bench.map(r => mk(r, true)).join("") +
+    (body.length ? body.map(r => mk(r, false)).join("") : `<tr><td class="empty" colspan="${vc.length}">沒有符合的 ETF</td></tr>`) +
+    "</tbody>";
+  const gr = document.querySelector("tr.g");
+  document.documentElement.style.setProperty("--gh", gr.offsetHeight + "px");
+  $("#sub").textContent = `共 ${body.length} 檔 ｜ 資料來源：${D.asof.split("\\").pop()} ｜ 漲紅跌綠`;
+}
+$("#t").addEventListener("click", e => {
+  const th = e.target.closest("th[data-i]");
+  if (!th) return;
+  const i = +th.dataset.i;
+  if (state.sort === i) state.dir *= -1; else { state.sort = i; state.dir = -1; }
+  render();
+});
+$("#q").addEventListener("input", e => { state.q = e.target.value; render(); });
+
+const cats = ["全部", ...new Set(D.etfs.map(e => e[2]).filter(Boolean))];
+$("#cats").innerHTML = cats.map(c => `<button class="chip ${c === state.cat ? "on" : ""}" data-c="${c}">${c}</button>`).join(" ");
+$("#cats").addEventListener("click", e => {
+  const b = e.target.closest("[data-c]"); if (!b) return;
+  state.cat = b.dataset.c;
+  document.querySelectorAll("#cats .chip").forEach(x => x.classList.toggle("on", x === b));
+  render();
+});
+const gnames = GROUPS.map(g => g[0]).filter(n => n !== "基本");
+$("#groups").innerHTML = gnames.map(n => `<button class="chip ${state.hidden.has(n) ? "" : "on"}" data-g="${n}">${n}</button>`).join(" ");
+$("#groups").addEventListener("click", e => {
+  const b = e.target.closest("[data-g]"); if (!b) return;
+  const n = b.dataset.g;
+  state.hidden.has(n) ? state.hidden.delete(n) : state.hidden.add(n);
+  b.classList.toggle("on", !state.hidden.has(n));
+  render();
+});
+render();
+</script>
+</body>
+</html>
