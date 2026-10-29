@@ -1,6 +1,6 @@
 # HANDOFF（換機接續用）
 
-最後更新：2026-10-28
+最後更新：2026-10-29
 
 ## 目標
 1. 把 Excel「主動式ETF」sheet 做成網頁（**已完成本機預覽版**）。
@@ -12,6 +12,8 @@
 - `index.html`：表格、排序、搜尋、股債別篩選、9 個欄位群組開關（「月報酬」預設收起）、基金名稱欄凍結、漲紅跌綠（台灣慣例）、深色模式。
 - 欄位索引沿用 Excel 欄序（0 起算）：0 基金全名、1 簡稱、2 股債別、3 大類別、5 基金名稱、6 掛牌日、7–16 申贖/規模、17–24 集保/受益人數、25–30 價格/折溢價/成交量、31–37 配息、38–43 區間報酬、44–62 月報酬、63–68 持股結構、69–71 週轉率。4（子類別）已刪除。
 - 已知：Excel 欄 35 的標題寫死「本月(6月)」，網頁照抄未改。
+
+- **2026-10-29 新增（未套用/未啟用）**：`scripts/common.py`（公開端點抓取＋Supabase upsert）、`scripts/fetch_mis.py`、`scripts/fetch_tdcc.py`、`supabase/migrations/0001_etf_tables.sql`、`tests/test_parsers.py`（pytest 4 項通過）。兩支抓取腳本對真實來源 `--dry-run` 各解析出 42 筆（主動式 ETF 以 `^00\d{3}[AD]$` 辨識，新上市自動納入）。**migration 還沒套到 Supabase、GitHub Actions 還沒建、secrets 還沒設**，等使用者確認（共用資料庫）。
 
 ## 已驗證的資料源（2026-10-27 實測）
 
@@ -36,7 +38,7 @@
 - MTD／YTD／受益人數的日期標題用同一套規則自動產生（Excel 現在是手動改）。
 
 ## 待辦（依序）
-1. **收盤後驗證** all_etf.txt：18:00 後 `c`/`h` 是否為當日最終值、檔案是否仍有資料；並重對那 6 檔單位數差異。
+1. **收盤後驗證** all_etf.txt（10/29 上午 10:25 看過：`i`=當日、`c` 已逐日更新，如 00980A 10/27→10/29 為 773,730,000→777,230,000；但 `c` 究竟含不含當日預計申贖 `d` 要收盤後才能判定）：18:00 後 `c`/`h` 是否為當日最終值、檔案是否仍有資料；並重對那 6 檔單位數差異。
 2. 部署 Vercel 靜態版（先讓使用者看過 localhost；手動 `vercel --prod`；部署後 `gh repo edit --homepage <url>`）。
 3. Supabase 新增表（RLS：anon 只讀）：`etf_daily(ticker,date,units,nav,close,premium,volume,src)`、`etf_holders_weekly(ticker,date,holders,big_holder_pct)`、`etf_meta`。套 migration 需 `DATABASE_URL`（session pooler，不在 `.env.local`），或改用 Supabase MCP `apply_migration`。
 4. `scripts/fetch_mis.py`、`fetch_tdcc.py`＋收盤價／成交量腳本；GitHub Actions 平日 ~18:30（準時用 cron-job.org dispatch，見 `reliable-cron` skill）、TDCC 每週六。
