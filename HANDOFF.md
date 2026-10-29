@@ -13,7 +13,7 @@
 - 欄位索引沿用 Excel 欄序（0 起算）：0 基金全名、1 簡稱、2 股債別、3 大類別、5 基金名稱、6 掛牌日、7–16 申贖/規模、17–24 集保/受益人數、25–30 價格/折溢價/成交量、31–37 配息、38–43 區間報酬、44–62 月報酬、63–68 持股結構、69–71 週轉率。4（子類別）已刪除。
 - 已知：Excel 欄 35 的標題寫死「本月(6月)」，網頁照抄未改。
 
-- **2026-10-29 新增（未套用/未啟用）**：`scripts/common.py`（公開端點抓取＋Supabase upsert）、`scripts/fetch_mis.py`、`scripts/fetch_tdcc.py`、`supabase/migrations/0001_etf_tables.sql`、`tests/test_parsers.py`（pytest 4 項通過）。兩支抓取腳本對真實來源 `--dry-run` 各解析出 42 筆（主動式 ETF 以 `^00\d{3}[AD]$` 辨識，新上市自動納入）。**migration 還沒套到 Supabase、GitHub Actions 還沒建、secrets 還沒設**，等使用者確認（共用資料庫）。
+- **2026-10-29 自動更新管線已上線**：Supabase（twActiveETFs 共用，ref oiquoamqiqxwnuefmxpo）已建 `etf_daily`、`etf_holders_weekly`（RLS：anon 只讀；SQL 見 `supabase/migrations/0001_etf_tables.sql`，因 `apply_migration` 回「Invalid or expired requestState」，是用 `execute_sql` 套的，所以不在 Supabase migration 歷史裡）。GitHub secrets 已設 `SUPABASE_URL`、`SUPABASE_SERVICE_KEY`。Actions：`daily_mis.yml`（平日 UTC 10:30=台北 18:30）、`weekly_tdcc.yml`（週六 UTC 02:00）；兩者皆已手動 dispatch 成功，各寫入 42 筆（00980A 單位數／受益人數／1000張佔比與 Excel 對得上）。`scripts/` 的 TLS 為「先正常驗證，失敗才只放寬 X509_STRICT」，不關驗證。pytest 4 項通過。
 
 ## 已驗證的資料源（2026-10-27 實測）
 
@@ -39,10 +39,10 @@
 
 ## 待辦（依序）
 1. **收盤後驗證** all_etf.txt（10/29 上午 10:25 看過：`i`=當日、`c` 已逐日更新，如 00980A 10/27→10/29 為 773,730,000→777,230,000；但 `c` 究竟含不含當日預計申贖 `d` 要收盤後才能判定）：18:00 後 `c`/`h` 是否為當日最終值、檔案是否仍有資料；並重對那 6 檔單位數差異。
-2. 部署 Vercel 靜態版（先讓使用者看過 localhost；手動 `vercel --prod`；部署後 `gh repo edit --homepage <url>`）。
-3. Supabase 新增表（RLS：anon 只讀）：`etf_daily(ticker,date,units,nav,close,premium,volume,src)`、`etf_holders_weekly(ticker,date,holders,big_holder_pct)`、`etf_meta`。套 migration 需 `DATABASE_URL`（session pooler，不在 `.env.local`），或改用 Supabase MCP `apply_migration`。
-4. `scripts/fetch_mis.py`、`fetch_tdcc.py`＋收盤價／成交量腳本；GitHub Actions 平日 ~18:30（準時用 cron-job.org dispatch，見 `reliable-cron` skill）、TDCC 每週六。
-5. 用 Excel 10/22 數值當種子（發行單位數、YTD/MTD 起點）。
+2. 部署 Vercel 靜態版（若要先上，頁面仍讀 data.js）（先讓使用者看過 localhost；手動 `vercel --prod`；部署後 `gh repo edit --homepage <url>`）。
+3. ~~Supabase 新增表~~ 已完成。尚缺：收盤價／成交量／近5日均量（TWSE MI_INDEX + TPEX）、`etf_meta`（配息等）。
+4. ~~fetch_mis／fetch_tdcc＋Actions~~ 已完成。GH cron 可能延遲，需要準時再接 cron-job.org dispatch（`reliable-cron` skill）。
+5. 用 Excel 10/22 數值當種子（etf_daily 目前只有 10/29 起的資料，週／MTD／YTD 需要種子）（發行單位數、YTD/MTD 起點）。
 6. 前端改讀 Supabase（anon key）＋實作換週規則。持股結構可用 twActiveETFs 的 `holding` 表，但只涵蓋 20 檔股票型，且 `prate` 加總 83–98%（現金部位）。
 7. 未探測：週轉率公式（對照 Excel）、配息（除息日／金額／年化）與三個報酬指數的自動來源。
 
