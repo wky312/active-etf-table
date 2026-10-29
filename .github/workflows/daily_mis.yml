@@ -1,0 +1,23 @@
+name: daily-mis
+
+# 平日台北 18:30（UTC 10:30）存當日 ETF 快照。GH cron 可能延遲，但只要在 18:00 後都沒關係。
+# 同一天重跑會覆蓋（PK ticker,date），所以可以手動 workflow_dispatch 補跑。
+on:
+  schedule:
+    - cron: "30 10 * * 1-5"
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python scripts/fetch_mis.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
