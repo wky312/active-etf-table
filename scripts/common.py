@@ -36,24 +36,19 @@ def to_num(v):
         return None
 
 
-class _LegacySSLAdapter(HTTPAdapter):
-    """部分公開站憑證缺 Subject Key Identifier，OpenSSL 3.x 嚴格模式會擋。
-    僅用於唯讀公開行情端點、host 為常數；帶 key 的 Supabase 請求絕不走這條。"""
+class _RelaxedStrictAdapter(HTTPAdapter):
+    """部分公開站憑證缺 Subject Key Identifier，OpenSSL 3.x 的 VERIFY_X509_STRICT 會擋。
+    只關掉 STRICT 這一項；憑證鏈與主機名稱仍照常驗證（CERT_REQUIRED + check_hostname）。"""
 
     def init_poolmanager(self, connections, maxsize, block=False, **kw):
         ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        try:
-            ctx.set_ciphers("DEFAULT@SECLEVEL=1")
-        except ssl.SSLError:
-            pass
+        ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
         kw["ssl_context"] = ctx
         self.poolmanager = PoolManager(num_pools=connections, maxsize=maxsize, block=block, **kw)
 
 
 def public_get(url: str, referer: str | None = None, timeout: int = 60) -> requests.Response:
-    """先正常驗證；只有憑證鏈驗證失敗才退讓重試（其餘 SSL 問題照常拋出）。"""
+    """先正常驗證；遇憑證驗證失敗才改用「放寬 STRICT 旗標」重試（仍驗證憑證鏈與主機名）。"""
     h = {"User-Agent": UA}
     if referer:
         h["Referer"] = referer
@@ -63,8 +58,8 @@ def public_get(url: str, referer: str | None = None, timeout: int = 60) -> reque
     except requests.exceptions.SSLError as e:
         if "CERTIFICATE_VERIFY_FAILED" not in str(e):
             raise
-        s.mount("https://", _LegacySSLAdapter())
-        r = s.get(url, headers=h, timeout=timeout, verify=False, allow_redirects=False)
+        s.mount("https://", _RelaxedStrictAdapter())
+        r = s.get(url, headers=h, timeout=timeout)
     r.raise_for_status()
     return r
 
