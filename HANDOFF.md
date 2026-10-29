@@ -15,6 +15,15 @@
 
 - **2026-10-29 自動更新管線已上線**：Supabase（twActiveETFs 共用，ref oiquoamqiqxwnuefmxpo）已建 `etf_daily`、`etf_holders_weekly`（RLS：anon 只讀；SQL 見 `supabase/migrations/0001_etf_tables.sql`，因 `apply_migration` 回「Invalid or expired requestState」，是用 `execute_sql` 套的，所以不在 Supabase migration 歷史裡）。GitHub secrets 已設 `SUPABASE_URL`、`SUPABASE_SERVICE_KEY`。Actions：`daily_mis.yml`（平日 UTC 10:30=台北 18:30）、`weekly_tdcc.yml`（週六 UTC 02:00）；兩者皆已手動 dispatch 成功，各寫入 42 筆（00980A 單位數／受益人數／1000張佔比與 Excel 對得上）。`scripts/` 的 TLS 為「先正常驗證，失敗才只放寬 X509_STRICT」，不關驗證。pytest 4 項通過。
 
+- **2026-10-29 起點資料已匯入**（`scripts/seed_from_excel.py`，冪等，讀 `data.js`；表 `etf_seed` 見 `supabase/migrations/0002_etf_seed.sql`）：
+  - `etf_seed`（42 檔，as_of=2026-10-27）：單位數、規模、週(10/19~10/23)／MTD／YTD 申貖起點與規模變動。
+  - `etf_daily` 10/27（src=`excel_seed`，由 Excel 欄位還原）、10/28（src=`reconstructed`：10/29 的 c−d 減 10/27 單位數；淨值暫用 10/29 快照的前日淨值）。42 筆差異全為 50 萬單位整數倍，通過檢查。
+  - `etf_holders_weekly` 基準人數 91 筆（src=`excel_seed`；日期 2026-10-08／09-18／2025-10-17，由 Excel 的週增減／MTD／YTD 反推）。
+  - **已確認的語意**：Excel「前日申貖」=MIS 的 d（與前日差異），Excel 發行單位數=MIS 的 c（c 已含當日 d）；申貖金額=Σ 各日 d×當日快照的 h；規模=單位數×前日淨值；「MTD/YTD 規模」是規模**變動量**（不是申貖金額，Excel 沒有 YTD 申貖億）。
+  - **已知缺口**：本週(10/26~10/30)缺 10/26 那天（Excel 只有 10/19~10/23 週合計與 10/27 前日，沒有 10/26 單日），下週起完整。Excel 對當月新上市者的 MTD 規模變動為 0，沿用。
+  - **待辦**：今晚 18:30 排程寫入 10/29 最終快照後，重跑一次 `seed_from_excel.py` 以更新 10/28 還原值。
+  - **建表工具**：Supabase MCP 的寫入工具（`apply_migration`／`execute_sql`）時常回「Invalid or expired requestState」；改用 twActiveETFs 的 `.env.local` 裡的 `DATABASE_URL`（session pooler）經 psycopg 執行 SQL 可行。
+
 ## 已驗證的資料源（2026-10-27 實測）
 
 **TWSE MIS ETF 彙總檔** `https://mis.twse.com.tw/stock/data/all_etf.txt`（Referer `https://mis.twse.com.tw/stock/etf.jsp`）
@@ -42,7 +51,7 @@
 2. 部署 Vercel 靜態版（若要先上，頁面仍讀 data.js）（先讓使用者看過 localhost；手動 `vercel --prod`；部署後 `gh repo edit --homepage <url>`）。
 3. ~~Supabase 新增表~~ 已完成。尚缺：收盤價／成交量／近5日均量（TWSE MI_INDEX + TPEX）、`etf_meta`（配息等）。
 4. ~~fetch_mis／fetch_tdcc＋Actions~~ 已完成。GH cron 可能延遲，需要準時再接 cron-job.org dispatch（`reliable-cron` skill）。
-5. 用 Excel 10/22 數值當種子（etf_daily 目前只有 10/29 起的資料，週／MTD／YTD 需要種子）（發行單位數、YTD/MTD 起點）。
+5. ~~用 Excel 數值當種子~~ 已完成（見上）。（發行單位數、YTD/MTD 起點）。
 6. 前端改讀 Supabase（anon key）＋實作換週規則。持股結構可用 twActiveETFs 的 `holding` 表，但只涵蓋 20 檔股票型，且 `prate` 加總 83–98%（現金部位）。
 7. 未探測：週轉率公式（對照 Excel）、配息（除息日／金額／年化）與三個報酬指數的自動來源。
 

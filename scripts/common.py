@@ -87,3 +87,14 @@ def upsert(table: str, rows: list[dict], on_conflict: str, dry_run: bool = False
     if r.status_code >= 300:
         raise RuntimeError(f"upsert {table} failed {r.status_code}: {r.text[:300]}")
     return len(rows)
+
+
+def select(table: str, query: str) -> list[dict]:
+    """以 service key 走 PostgREST 讀取，例如 select('etf_daily', 'date=eq.2026-10-29&select=*')。"""
+    url = os.environ["SUPABASE_URL"].rstrip("/")
+    key = os.environ["SUPABASE_SERVICE_KEY"]
+    r = requests.get(f"{url}/rest/v1/{table}?{query}",
+                     headers={"apikey": key, "Authorization": f"Bearer {key}"}, timeout=60)
+    if r.status_code >= 300:
+        raise RuntimeError(f"select {table} failed {r.status_code}: {r.text[:300]}")
+    return r.json()
