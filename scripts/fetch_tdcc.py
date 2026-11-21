@@ -13,7 +13,23 @@ import sys
 
 from common import ACTIVE_RE, public_get, to_num, upsert
 
-URL = "https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5"
+# 2026-11 起 smart.tdcc.com.tw 從 GitHub Actions（海外 IP）連不到（Errno 101），
+# opendata.tdcc.com.tw 是同一份開放資料、海外可連；smart 留作備援。
+URLS = [
+    "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5",
+    "https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5",
+]
+
+
+def fetch_csv() -> str:
+    last: Exception | None = None
+    for url in URLS:
+        try:
+            return public_get(url, timeout=30).content.decode("utf-8-sig", errors="replace")
+        except Exception as e:  # noqa: BLE001 — 換下一個來源
+            print(f"WARN: {url} failed: {e}", file=sys.stderr)
+            last = e
+    raise RuntimeError("all TDCC sources failed") from last
 
 
 def parse(text: str) -> list[dict]:
@@ -35,7 +51,7 @@ def parse(text: str) -> list[dict]:
 
 def main() -> int:
     dry = "--dry-run" in sys.argv
-    text = public_get(URL).content.decode("utf-8-sig", errors="replace")
+    text = fetch_csv()
     rows = parse(text)
     if len(rows) < 30:
         print(f"ERROR: only {len(rows)} active ETFs parsed", file=sys.stderr)

@@ -32,7 +32,7 @@
 - `h` 與 Excel 淨值一致；`c` 有 36 檔與 Excel（10/22）發行單位數相同，6 檔不同（00983A、00409A、00412A、00983D、00986D、00981D）疑為近日申贖，**未逐筆驗證**。
 - **只有即時快照、無歷史** → 必須每天存快照才算得出週／MTD／YTD 申贖。
 
-**TDCC 集保** `https://smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5`（CSV，utf-8-sig）
+**TDCC 集保** `https://opendata.tdcc.com.tw/getOD.ashx?id=1-5`（smart.tdcc.com.tw 2026-11 起海外 IP 連不到，僅作備援）（CSV，utf-8-sig）
 - 欄位：資料日期、證券代號、持股分級、人數、股數、占集保庫存數比例%。分級 15 = 1000 張以上佔比、17 = 合計（人數即受益人數）。
 - 00980A 實測 71,314 人、17.63%，與 Excel 完全一致。每週只回最新一週 → 要每週存。
 
